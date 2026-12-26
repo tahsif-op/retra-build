@@ -102,7 +102,7 @@ index 4ffb8ee..f671b6c 100644
                      clockRatio = if (vsyncLocked) vsyncPacer?.clockRatio ?: 1.0 else 1.0
                  )
 diff --git a/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt b/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt
-index d46543f..c2d4f66 100644
+index d46543f..fbe74b2 100644
 --- a/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt
 +++ b/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt
 @@ -175,21 +175,21 @@ internal fun MainActivity.applyNativeScreenFrame(parentWidth: Int, parentHeight:
@@ -133,11 +133,22 @@ index d46543f..c2d4f66 100644
      } else {
          // Best Fit matches the Screen Editor reference: the 3:2 image uses
          // almost the full usable height and about 68% of landscape width,
-@@ -213,7 +213,20 @@ internal fun MainActivity.applyNativeScreenFrame(parentWidth: Int, parentHeight:
+@@ -213,7 +213,31 @@ internal fun MainActivity.applyNativeScreenFrame(parentWidth: Int, parentHeight:
          top = (parentHeight - height) / 2f
      }
  
 -    if (portrait) {
++    // Lemuroid style: the picture stays in the room above the controls.
++    if (portrait && mode != "stretch" && (prefs.getString(PadPrefs.LOOK, "glass") ?: "glass") == "glass") {
++        val ds = currentPlatform == PLATFORM_DS
++        val room = parentHeight - 542f * TouchPadView.lemuUnit(parentWidth.toFloat(), parentHeight.toFloat(), ds)
++        val fit = fitted(parentWidth * (if (mode == "centered") 0.78f else 1f), room)
++        width = fit.first
++        height = fit.second
++        left = (parentWidth - width) / 2f
++        top = ((room - height) / 2f).coerceAtLeast(0f)
++    }
++
 +    // The player's own screen placement (Edit Layout) wins over the preset.
 +    val custom = touchPad?.screenPlacement(portrait)
 +    if (custom != null) {
@@ -155,7 +166,7 @@ index d46543f..c2d4f66 100644
          binding.leftSideShade.visibility = View.GONE
          binding.rightSideShade.visibility = View.GONE
      } else {
-@@ -229,10 +242,10 @@ internal fun MainActivity.applyNativeScreenFrame(parentWidth: Int, parentHeight:
+@@ -229,10 +253,10 @@ internal fun MainActivity.applyNativeScreenFrame(parentWidth: Int, parentHeight:
      binding.gameScreenFrame.translationX = 0f
      binding.gameScreenFrame.translationY = 0f
      binding.gameScreen.scaleType =
@@ -194,7 +205,7 @@ index 5eef839..065474d 100644
          const val ROOT_DOCUMENT_ID = "root"
          private const val PATH_PREFIX = "p:"
 diff --git a/app/src/main/java/com/retra/emulator/TouchPadView.kt b/app/src/main/java/com/retra/emulator/TouchPadView.kt
-index 2636fca..8555dd4 100644
+index 2636fca..69e72ba 100644
 --- a/app/src/main/java/com/retra/emulator/TouchPadView.kt
 +++ b/app/src/main/java/com/retra/emulator/TouchPadView.kt
 @@ -45,6 +45,7 @@ internal class TouchPadView(context: Context) : View(context) {
@@ -240,15 +251,18 @@ index 2636fca..8555dd4 100644
      }
  
      // ================================================================ layout
-@@ -272,6 +286,43 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -272,6 +286,54 @@ internal class TouchPadView(context: Context) : View(context) {
  
      private fun sizeScale() = when (config.size) { "small" -> 0.86f; "large" -> 1.14f; else -> 1f }
  
 +    /** Upright phone with the default style: copy Lemuroid's arrangement. */
-+    private val lemu get() = config.look == "glass" && !config.ds && height >= width
++    private val lemu get() = config.look == "glass" && height >= width
 +
 +    /** Lemuroid's measurements are taken on a 720 px wide screen. */
-+    private val unit get() = width / 720f
++    private val unit get() = lemuUnit(width.toFloat(), height.toFloat(), config.ds)
++
++    /** A and B are bigger than the four DS buttons. */
++    private val faceBase get() = if (config.ds) 92f else 112f
 +
 +    private fun lemuSize(c: Control): Pair<Float, Float>? = if (!lemu) null else when (c) {
 +        Control.L, Control.R -> 186f to 108f
@@ -261,14 +275,22 @@ index 2636fca..8555dd4 100644
 +        val u = unit
 +        val base = height - bottomInset
 +        fun at(c: Control, x: Float, fromBottom: Float, scale: Float = s) {
-+            slots.getValue(c).apply { cx = x * u; cy = base - fromBottom * u; this.scale = scale; visible = true }
++            slots.getValue(c).apply { cx = x * width / 720f; cy = base - fromBottom * u; this.scale = scale; visible = true }
 +        }
 +        at(Control.DPAD, 176f, 256f, 292f * u / dp(150f) * s)
-+        faceCx = 543f * u; faceCy = base - 256f * u; faceHidden = false
-+        faceScale = 112f * u / dp(60f) * s
++        faceCx = 543f * width / 720f; faceCy = base - 256f * u; faceHidden = false
++        faceScale = faceBase * u / dp(60f) * s
 +        faceOffsets.clear() // drop X and Y left over from a DS game
-+        faceOffsets[Control.A] = floatArrayOf(60f * 60f / 112f, -34.5f * 60f / 112f)
-+        faceOffsets[Control.B] = floatArrayOf(-60f * 60f / 112f, 34.5f * 60f / 112f)
++        if (config.ds) {
++            val o = 88f * 60f / 92f
++            faceOffsets[Control.X] = floatArrayOf(0f, -o)
++            faceOffsets[Control.A] = floatArrayOf(o, 0f)
++            faceOffsets[Control.B] = floatArrayOf(0f, o)
++            faceOffsets[Control.Y] = floatArrayOf(-o, 0f)
++        } else {
++            faceOffsets[Control.A] = floatArrayOf(60f * 60f / 112f, -34.5f * 60f / 112f)
++            faceOffsets[Control.B] = floatArrayOf(-60f * 60f / 112f, 34.5f * 60f / 112f)
++        }
 +        if (config.shoulders) { at(Control.L, 123f, 452f); at(Control.R, 597f, 452f) }
 +        at(Control.SELECT, 284f, 442f); at(Control.START, 436f, 442f)
 +        at(Control.MENU, 651f, 69f)
@@ -284,7 +306,7 @@ index 2636fca..8555dd4 100644
      private fun relayout() {
          val w = width.toFloat()
          val h = height.toFloat()
-@@ -284,6 +335,7 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -284,6 +346,7 @@ internal class TouchPadView(context: Context) : View(context) {
              slots.getValue(c).apply { cx = x; cy = y; this.scale = scale; visible = true }
          }
  
@@ -292,7 +314,7 @@ index 2636fca..8555dd4 100644
          val preset = config.preset
          val m = dp(if (preset == "compact") 10f else 16f)
          val bottom = h - bottomInset - dp(if (preset == "compact") 8f else 14f)
-@@ -410,6 +462,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -410,6 +473,8 @@ internal class TouchPadView(context: Context) : View(context) {
              extras.forEachIndexed { i, c -> put(c, startX + i * gap, rowY, k) }
          }
  
@@ -301,16 +323,16 @@ index 2636fca..8555dd4 100644
          // The player's own placements win, control by control (the face buttons as one).
          val custom = if (editing) null else (if (portrait) config.customPortrait else config.customLandscape)
          if (editing) {
-@@ -432,7 +486,7 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -432,7 +497,7 @@ internal class TouchPadView(context: Context) : View(context) {
          val place = fx in 0f..1f && fy in 0f..1f
          if (id == FACE) {
              if (place) { faceCx = fx * w; faceCy = fy * h }
 -            faceScale = scale.coerceIn(MIN_SCALE, MAX_SCALE) * size
-+            faceScale = scale.coerceIn(MIN_SCALE, MAX_SCALE) * size * (if (lemu) 112f * unit / dp(60f) else 1f)
++            faceScale = scale.coerceIn(MIN_SCALE, MAX_SCALE) * size * (if (lemu) faceBase * unit / dp(60f) else 1f)
              faceHidden = hidden
              return
          }
-@@ -440,7 +494,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -440,7 +505,8 @@ internal class TouchPadView(context: Context) : View(context) {
          // Face buttons only move with their group (layouts saved before the group existed are ignored).
          if (!slot.visible || slot.control.face) return
          if (place) { slot.cx = fx * w; slot.cy = fy * h }
@@ -320,7 +342,7 @@ index 2636fca..8555dd4 100644
          slot.hidden = hidden
      }
  
-@@ -478,21 +533,22 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -478,21 +544,22 @@ internal class TouchPadView(context: Context) : View(context) {
          val w = max(width, 1).toFloat()
          val h = max(height, 1).toFloat()
          slots.values.forEach { s ->
@@ -328,7 +350,7 @@ index 2636fca..8555dd4 100644
 +            if (s.visible && !s.control.face) edits[s.control.id] = floatArrayOf(s.cx / w, s.cy / h, s.scale / sizeScale() / (if (lemu && s.control == Control.DPAD) 292f * unit / dp(150f) else 1f), if (s.hidden) 1f else 0f)
          }
 -        if (faceOffsets.isNotEmpty()) edits[FACE] = floatArrayOf(faceCx / w, faceCy / h, faceScale / sizeScale(), if (faceHidden) 1f else 0f)
-+        if (faceOffsets.isNotEmpty()) edits[FACE] = floatArrayOf(faceCx / w, faceCy / h, faceScale / sizeScale() / (if (lemu) 112f * unit / dp(60f) else 1f), if (faceHidden) 1f else 0f)
++        if (faceOffsets.isNotEmpty()) edits[FACE] = floatArrayOf(faceCx / w, faceCy / h, faceScale / sizeScale() / (if (lemu) faceBase * unit / dp(60f) else 1f), if (faceHidden) 1f else 0f)
      }
  
      /** The rectangle the editor frames for an entry. */
@@ -349,7 +371,7 @@ index 2636fca..8555dd4 100644
          // Keep every control fully on screen.
          slot.cx = slot.cx.coerceIn(hw, max(hw, width - hw))
          slot.cy = slot.cy.coerceIn(hh, max(hh, height - hh))
-@@ -719,9 +775,9 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -719,9 +786,9 @@ internal class TouchPadView(context: Context) : View(context) {
                  val x = event.getX(i); val y = event.getY(i)
                  when {
                      toolDone.contains(x, y) -> { finishEditing(save = true); return true }
@@ -361,7 +383,7 @@ index 2636fca..8555dd4 100644
                          relayout(); invalidate(); return true
                      }
                  }
-@@ -731,6 +787,9 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -731,6 +798,9 @@ internal class TouchPadView(context: Context) : View(context) {
                  } else {
                      val id = hitAny(x, y)
                      selected = id
@@ -371,7 +393,7 @@ index 2636fca..8555dd4 100644
                      dragMode = if (id != null) 1 else 0
                      id?.let { editCentre(it) }?.let { (cx, cy) -> dragDx = cx - x; dragDy = cy - y }
                  }
-@@ -755,17 +814,23 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -755,17 +825,23 @@ internal class TouchPadView(context: Context) : View(context) {
                      }
                      2 -> {
                          val p = event.findPointerIndex(dragPointer).takeIf { it >= 0 } ?: return true
@@ -384,7 +406,7 @@ index 2636fca..8555dd4 100644
                          val now = hypot(event.getX(p) - cx, event.getY(p) - cy)
 -                        v[2] = (now / base).coerceIn(MIN_SCALE, MAX_SCALE)
 +                        if (lemu && id == DPAD_ID) { v[2] = (now / base / (292f * unit / dp(150f))).coerceIn(MIN_SCALE, MAX_SCALE) }
-+                        else if (lemu && id == FACE) { v[2] = (now / base / (112f * unit / dp(60f))).coerceIn(MIN_SCALE, MAX_SCALE) }
++                        else if (lemu && id == FACE) { v[2] = (now / base / (faceBase * unit / dp(60f))).coerceIn(MIN_SCALE, MAX_SCALE) }
 +                        else v[2] = (now / base).coerceIn(if (id == SCREEN) 0.3f else MIN_SCALE, if (id == SCREEN) 1f else MAX_SCALE)
                      }
                      3 -> if (event.pointerCount >= 2) {
@@ -398,7 +420,7 @@ index 2636fca..8555dd4 100644
                  // Write the clamped position back so the saved layout matches what is drawn.
                  editCentre(id)?.let { (cx, cy) -> v[0] = cx / width; v[1] = cy / height }
                  invalidate()
-@@ -787,6 +852,7 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -787,6 +863,7 @@ internal class TouchPadView(context: Context) : View(context) {
              val d = hypot(x - slot.cx, y - slot.cy)
              if (d < bestDist) { bestDist = d; best = if (slot.control.face) FACE else slot.control.id }
          }
@@ -406,7 +428,7 @@ index 2636fca..8555dd4 100644
          return best
      }
  
-@@ -794,6 +860,7 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -794,6 +871,7 @@ internal class TouchPadView(context: Context) : View(context) {
      private fun unitHalfDiagonal(id: String): Float {
          if (id == FACE) return hypot(dp(faceHalfExtent(true)), dp(faceHalfExtent(false)))
          val c = Control.values().firstOrNull { it.id == id } ?: return dp(30f)
@@ -414,7 +436,7 @@ index 2636fca..8555dd4 100644
          return hypot(dp(c.wDp) / 2f, dp(c.hDp) / 2f)
      }
  
-@@ -816,18 +883,133 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -816,18 +894,133 @@ internal class TouchPadView(context: Context) : View(context) {
      override fun onDraw(canvas: Canvas) {
          val alpha = if (editing) 1f else config.opacity.coerceIn(0.25f, 1f) * fade
          if (editing) drawEditorBackdrop(canvas)
@@ -426,7 +448,7 @@ index 2636fca..8555dd4 100644
 +        if (config.look == "glass") {
 +            val dpad = slots.getValue(Control.DPAD)
 +            if (dpad.visible && !dpad.hidden) drawDisc(canvas, dpad.cx, dpad.cy, dpad.rect.width() / 2f + (if (lemu) 0f else dp(8f)), alpha)
-+            if (!faceRect.isEmpty && !faceHidden) drawDisc(canvas, faceCx, faceCy, if (lemu) 146f * faceScale * dp(60f) / 112f else max(faceRect.width(), faceRect.height()) / 2f + dp(8f), alpha)
++            if (!faceRect.isEmpty && !faceHidden) drawDisc(canvas, faceCx, faceCy, if (lemu) 146f * faceScale * dp(60f) / faceBase else max(faceRect.width(), faceRect.height()) / 2f + dp(8f), alpha)
 +        }
          for (c in drawOrder) {
              val slot = slots.getValue(c)
@@ -528,7 +550,7 @@ index 2636fca..8555dd4 100644
 +                    }
 +                    else -> drawIcon(canvas, c, slot.cx, slot.cy, r.width() * 0.48f, ink)
 +                }
-+                if (c == Control.A) {
++                if (c == Control.A && !config.ds) {
 +                    // The two small dots inside the A/B disc.
 +                    val k = radius / 56f
 +                    ring(canvas, faceCx - 55f * k, faceCy - 94f * k, 10f * k, 0xFF4A4A4A.toInt(), false, a)
@@ -549,7 +571,7 @@ index 2636fca..8555dd4 100644
      private fun lookColors(pressed: Boolean, accent: Boolean): IntArray {
          // fill, edge, ink
          return when (config.look) {
-@@ -840,8 +1022,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -840,8 +1033,8 @@ internal class TouchPadView(context: Context) : View(context) {
                  0xE6FFFFFF.toInt(),
                  0xF2FFFFFF.toInt())
              else -> intArrayOf( // glass
@@ -560,7 +582,7 @@ index 2636fca..8555dd4 100644
                  0xF2FFFFFF.toInt())
          }
      }
-@@ -1105,7 +1287,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -1105,7 +1298,8 @@ internal class TouchPadView(context: Context) : View(context) {
          text.textSize = dp(13f)
          text.color = 0xCCFFFFFF.toInt()
          val hint = when (selected) {
@@ -570,10 +592,18 @@ index 2636fca..8555dd4 100644
              FACE -> if (config.ds) "A, B, X and Y move together · drag the dot or pinch to resize"
                      else "A and B move together · drag the dot or pinch to resize"
              else -> "Drag to move · drag the dot or pinch to resize"
-@@ -1116,6 +1299,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -1116,6 +1310,16 @@ internal class TouchPadView(context: Context) : View(context) {
      companion object {
          /** Editor and saved-layout key for the face-button group. */
          const val FACE = "face"
++        /**
++         * One Lemuroid pixel. DS controls shrink by up to 20% so the two
++         * screens can use the full width.
++         */
++        fun lemuUnit(w: Float, h: Float, ds: Boolean): Float {
++            val u = w / 720f
++            return if (ds) u * ((h - w * 1.5f) / (542f * u)).coerceIn(0.8f, 1f) else u
++        }
 +        const val SCREEN = "screen"
 +        const val DPAD_ID = "dpad"
          /** DS diamond: X/A/B/Y this far (dp) from the centre. */
