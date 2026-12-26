@@ -1,3 +1,46 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 022512b..63c43c5 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -25,7 +25,7 @@ android {
+     }
+ 
+     defaultConfig {
+-        applicationId = "com.retra.emulator"
++        applicationId = "com.retra.emulator.mine"
+         minSdk = 26
+         targetSdk = 37
+         versionCode = 469
+@@ -39,6 +39,16 @@ android {
+         }
+     }
+ 
++    // One small APK per phone type instead of one large APK for all of them.
++    splits {
++        abi {
++            isEnable = true
++            reset()
++            include("armeabi-v7a")
++            isUniversalApk = false
++        }
++    }
++
+     signingConfigs {
+         if (retraSigning.getProperty("storeFile") != null) {
+             create("release") {
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index d0f12c6..74e1e09 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -22,7 +22,7 @@
+ 
+         <provider
+             android:name=".RetraDocumentsProvider"
+-            android:authorities="com.retra.emulator.documents"
++            android:authorities="com.retra.emulator.mine.documents"
+             android:exported="true"
+             android:grantUriPermissions="true"
+             android:permission="android.permission.MANAGE_DOCUMENTS">
 diff --git a/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt b/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt
 index d46543f..c2d4f66 100644
 --- a/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt
@@ -77,6 +120,19 @@ index 84c71b9..0e592a0 100644
          override fun padLayoutEdited(portrait: Boolean, json: String) {
              val key = PadPrefs.layoutKey(isDsSession(), portrait)
              prefs.edit().apply { if (json.isBlank()) remove(key) else putString(key, json) }.apply()
+diff --git a/app/src/main/java/com/retra/emulator/RetraDocumentsProvider.kt b/app/src/main/java/com/retra/emulator/RetraDocumentsProvider.kt
+index 5eef839..065474d 100644
+--- a/app/src/main/java/com/retra/emulator/RetraDocumentsProvider.kt
++++ b/app/src/main/java/com/retra/emulator/RetraDocumentsProvider.kt
+@@ -266,7 +266,7 @@ class RetraDocumentsProvider : DocumentsProvider() {
+     }
+ 
+     companion object {
+-        const val AUTHORITY = "com.retra.emulator.documents"
++        const val AUTHORITY = "com.retra.emulator.mine.documents"
+         const val ROOT_ID = "retra"
+         const val ROOT_DOCUMENT_ID = "root"
+         private const val PATH_PREFIX = "p:"
 diff --git a/app/src/main/java/com/retra/emulator/TouchPadView.kt b/app/src/main/java/com/retra/emulator/TouchPadView.kt
 index 2636fca..b68306d 100644
 --- a/app/src/main/java/com/retra/emulator/TouchPadView.kt
@@ -462,3 +518,13 @@ index 2636fca..b68306d 100644
          /** DS diamond: X/A/B/Y this far (dp) from the centre. */
          const val DS_FACE_SPREAD = 50f
          /** Game Boy A/B diagonal: half the distance between them (dp). */
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index bd8e952..c8de957 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,3 +1,3 @@
+ <resources>
+-    <string name="app_name">Retra</string>
++    <string name="app_name">My Retra</string>
+ </resources>
+\ No newline at end of file
