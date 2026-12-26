@@ -1,0 +1,251 @@
+diff --git a/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt b/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt
+index d46543f..78896d6 100644
+--- a/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt
++++ b/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt
+@@ -175,21 +175,21 @@ internal fun MainActivity.applyNativeScreenFrame(parentWidth: Int, parentHeight:
+         // a little more room for touch controls while preserving 3:2.
+         val widthRatio = when (mode) {
+             "centered" -> 0.78f
+-            "betterfit" -> 0.965f
+-            else -> 0.985f
++            else -> 1f
+         }
+         // DS stacks two screens, so it gets most of the height; the
+         // controller sits below and over the lower edge like DraStic.
+         val heightRatio = when {
+-            currentPlatform == PLATFORM_DS -> if (mode == "betterfit") 0.66f else 0.62f
+-            mode == "betterfit" -> 0.46f
+-            else -> 0.42f
++            currentPlatform == PLATFORM_DS -> 0.78f
++            else -> 0.50f
+         }
+         val fit = fitted(parentWidth * widthRatio, parentHeight * heightRatio)
+         width = fit.first
+         height = fit.second
+         left = (parentWidth - width) / 2f
+-        top = if (mode == "centered") parentHeight * 0.035f else 0f
++        // Centre the picture in the room above the controls; DS starts at the top.
++        top = if (currentPlatform == PLATFORM_DS) 0f
++            else ((parentHeight - dp(290f) - height) / 2f).coerceAtLeast(0f)
+     } else {
+         // Best Fit matches the Screen Editor reference: the 3:2 image uses
+         // almost the full usable height and about 68% of landscape width,
+@@ -213,7 +213,17 @@ internal fun MainActivity.applyNativeScreenFrame(parentWidth: Int, parentHeight:
+         top = (parentHeight - height) / 2f
+     }
+ 
+-    if (portrait) {
++    // The player's own screen placement (Edit Layout) wins over the preset.
++    val custom = touchPad?.screenPlacement(portrait)
++    if (custom != null) {
++        val fit = fitted(parentWidth * custom[2].coerceIn(0.3f, 1f), parentHeight.toFloat())
++        width = fit.first
++        height = fit.second
++        left = (custom[0] * parentWidth - width / 2f).coerceIn(0f, (parentWidth - width).coerceAtLeast(0).toFloat())
++        top = (custom[1] * parentHeight - height / 2f).coerceIn(0f, (parentHeight - height).coerceAtLeast(0).toFloat())
++    }
++
++    if (portrait || custom != null) {
+         binding.leftSideShade.visibility = View.GONE
+         binding.rightSideShade.visibility = View.GONE
+     } else {
+@@ -229,10 +239,10 @@ internal fun MainActivity.applyNativeScreenFrame(parentWidth: Int, parentHeight:
+     binding.gameScreenFrame.translationX = 0f
+     binding.gameScreenFrame.translationY = 0f
+     binding.gameScreen.scaleType =
+-        if (mode == "stretch") ImageView.ScaleType.FIT_XY
++        if (mode == "stretch" && custom == null) ImageView.ScaleType.FIT_XY
+         else ImageView.ScaleType.FIT_CENTER
+ 
+-    if (!portrait) {
++    if (!portrait && custom == null) {
+         val leftGap = left.toInt().coerceAtLeast(0)
+         val rightGap = (parentWidth - (left + width)).toInt().coerceAtLeast(0)
+         binding.leftSideShade.layoutParams =
+diff --git a/app/src/main/java/com/retra/emulator/GameplayPadController.kt b/app/src/main/java/com/retra/emulator/GameplayPadController.kt
+index 84c71b9..0e592a0 100644
+--- a/app/src/main/java/com/retra/emulator/GameplayPadController.kt
++++ b/app/src/main/java/com/retra/emulator/GameplayPadController.kt
+@@ -45,6 +45,7 @@ internal fun MainActivity.installTouchPad() {
+ 
+         override fun padScreenTouch(x: Float, y: Float, down: Boolean): Boolean = padTouchToDs(x, y, down)
+ 
++        override fun padScreenChanged() { applyNativeEmulatorLayout() }
+         override fun padLayoutEdited(portrait: Boolean, json: String) {
+             val key = PadPrefs.layoutKey(isDsSession(), portrait)
+             prefs.edit().apply { if (json.isBlank()) remove(key) else putString(key, json) }.apply()
+diff --git a/app/src/main/java/com/retra/emulator/TouchPadView.kt b/app/src/main/java/com/retra/emulator/TouchPadView.kt
+index 2636fca..b34995c 100644
+--- a/app/src/main/java/com/retra/emulator/TouchPadView.kt
++++ b/app/src/main/java/com/retra/emulator/TouchPadView.kt
+@@ -45,6 +45,7 @@ internal class TouchPadView(context: Context) : View(context) {
+         /** A touch that missed every control, in this view's coordinates. True if the game took it. */
+         fun padScreenTouch(x: Float, y: Float, down: Boolean): Boolean
+         /** The editor finished: the layout for this orientation, as JSON (empty = the preset as it is). */
++        fun padScreenChanged()
+         fun padLayoutEdited(portrait: Boolean, json: String)
+     }
+ 
+@@ -231,13 +232,25 @@ internal class TouchPadView(context: Context) : View(context) {
+         invalidate()
+     }
+ 
++    val isEditing get() = editing
++
++    /** The game picture as {centre x, centre y, width}, each a fraction of the view; null = default. */
++    fun screenPlacement(portrait: Boolean): FloatArray? {
++        if (editing) return edits[SCREEN]
++        val json = if (portrait) config.customPortrait else config.customLandscape
++        val o = runCatching { JSONObject(json).optJSONObject(SCREEN) }.getOrNull() ?: return null
++        return floatArrayOf(o.optDouble("x", 0.5).toFloat(), o.optDouble("y", 0.3).toFloat(), o.optDouble("s", 1.0).toFloat(), 0f)
++    }
++
+     fun startEditing() {
+         dropAllInput()
+-        editing = true
+         editPortrait = height >= width
+         selected = null
++        val saved = screenPlacement(height >= width)
+         edits.clear()
+         captureEdits()
++        saved?.let { edits[SCREEN] = it }
++        editing = true
+         fade = 1f
+         removeCallbacks(fadeRunnable)
+         relayout()
+@@ -262,6 +275,7 @@ internal class TouchPadView(context: Context) : View(context) {
+         relayout()
+         scheduleFade()
+         invalidate()
++        host?.padScreenChanged()
+     }
+ 
+     // ================================================================ layout
+@@ -485,10 +499,10 @@ internal class TouchPadView(context: Context) : View(context) {
+ 
+     /** The rectangle the editor frames for an entry. */
+     private fun editRect(id: String): RectF? =
+-        if (id == FACE) faceRect.takeIf { !it.isEmpty } else slots.values.firstOrNull { it.control.id == id && it.visible }?.rect
++        if (id == SCREEN) screen.takeIf { !it.isEmpty } else if (id == FACE) faceRect.takeIf { !it.isEmpty } else slots.values.firstOrNull { it.control.id == id && it.visible }?.rect
+ 
+     private fun editCentre(id: String): Pair<Float, Float>? =
+-        if (id == FACE) faceCx to faceCy else slots.values.firstOrNull { it.control.id == id }?.let { it.cx to it.cy }
++        if (id == SCREEN) screen.centerX() to screen.centerY() else if (id == FACE) faceCx to faceCy else slots.values.firstOrNull { it.control.id == id }?.let { it.cx to it.cy }
+ 
+     private fun updateRect(slot: Slot) {
+         val hw = dp(slot.control.wDp) * slot.scale / 2f
+@@ -516,6 +530,7 @@ internal class TouchPadView(context: Context) : View(context) {
+             val d = hypot(x - slot.cx, y - slot.cy) / max(r.width(), 1f)
+             if (d < bestDist) { bestDist = d; best = slot.control }
+         }
++        if (best == null && screen.contains(x, y)) best = SCREEN
+         return best
+     }
+ 
+@@ -719,9 +734,9 @@ internal class TouchPadView(context: Context) : View(context) {
+                 val x = event.getX(i); val y = event.getY(i)
+                 when {
+                     toolDone.contains(x, y) -> { finishEditing(save = true); return true }
+-                    toolReset.contains(x, y) -> { edits.clear(); selected = null; resetEditsToPreset(); return true }
++                    toolReset.contains(x, y) -> { edits.clear(); selected = null; resetEditsToPreset(); host?.padScreenChanged(); return true }
+                     toolHide.contains(x, y) -> {
+-                        selected?.let { id -> edits[id]?.let { it[3] = if (it[3] > 0.5f) 0f else 1f } }
++                        selected?.takeIf { it != SCREEN }?.let { id -> edits[id]?.let { it[3] = if (it[3] > 0.5f) 0f else 1f } }
+                         relayout(); invalidate(); return true
+                     }
+                 }
+@@ -731,6 +746,9 @@ internal class TouchPadView(context: Context) : View(context) {
+                 } else {
+                     val id = hitAny(x, y)
+                     selected = id
++                    if (id == SCREEN) edits.getOrPut(SCREEN) {
++                        floatArrayOf(screen.centerX() / width, screen.centerY() / height, screen.width() / width, 0f)
++                    }
+                     dragMode = if (id != null) 1 else 0
+                     id?.let { editCentre(it) }?.let { (cx, cy) -> dragDx = cx - x; dragDy = cy - y }
+                 }
+@@ -755,17 +773,21 @@ internal class TouchPadView(context: Context) : View(context) {
+                     }
+                     2 -> {
+                         val p = event.findPointerIndex(dragPointer).takeIf { it >= 0 } ?: return true
+-                        val base = unitHalfDiagonal(id) * sizeScale()
++                        // For the screen, v[2] is its width as a share of the view.
++                        val base = if (id == SCREEN)
++                            width * hypot(screen.width(), screen.height()) / (2f * screen.width().coerceAtLeast(1f))
++                        else unitHalfDiagonal(id) * sizeScale()
+                         val (cx, cy) = editCentre(id) ?: return true
+                         val now = hypot(event.getX(p) - cx, event.getY(p) - cy)
+-                        v[2] = (now / base).coerceIn(MIN_SCALE, MAX_SCALE)
++                        v[2] = (now / base).coerceIn(if (id == SCREEN) 0.3f else MIN_SCALE, if (id == SCREEN) 1f else MAX_SCALE)
+                     }
+                     3 -> if (event.pointerCount >= 2) {
+                         val d = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
+-                        v[2] = (pinchScale * d / pinchStart).coerceIn(MIN_SCALE, MAX_SCALE)
++                        v[2] = (pinchScale * d / pinchStart).coerceIn(if (id == SCREEN) 0.3f else MIN_SCALE, if (id == SCREEN) 1f else MAX_SCALE)
+                     }
+                 }
+                 relayout()
++                if (id == SCREEN) host?.padScreenChanged()
+                 // Write the clamped position back so the saved layout matches what is drawn.
+                 editCentre(id)?.let { (cx, cy) -> v[0] = cx / width; v[1] = cy / height }
+                 invalidate()
+@@ -816,6 +838,11 @@ internal class TouchPadView(context: Context) : View(context) {
+     override fun onDraw(canvas: Canvas) {
+         val alpha = if (editing) 1f else config.opacity.coerceIn(0.25f, 1f) * fade
+         if (editing) drawEditorBackdrop(canvas)
++        if (config.look == "glass") {
++            val dpad = slots.getValue(Control.DPAD)
++            if (dpad.visible && !dpad.hidden) drawDisc(canvas, dpad.cx, dpad.cy, dpad.rect.width() / 2f + dp(8f), alpha)
++            if (!faceRect.isEmpty && !faceHidden) drawDisc(canvas, faceCx, faceCy, max(faceRect.width(), faceRect.height()) / 2f + dp(8f), alpha)
++        }
+         for (c in drawOrder) {
+             val slot = slots.getValue(c)
+             if (!slot.visible) continue
+@@ -825,9 +852,18 @@ internal class TouchPadView(context: Context) : View(context) {
+             if (editing && !c.face) drawEditFrame(canvas, c.id, slot.rect, slot.hidden, round = false)
+         }
+         if (editing && !faceRect.isEmpty) drawEditFrame(canvas, FACE, faceRect, faceHidden, round = true)
++        if (editing) drawEditFrame(canvas, SCREEN, screen, false, round = false)
+         if (editing) drawToolbar(canvas)
+     }
+ 
++    private fun drawDisc(canvas: Canvas, x: Float, y: Float, r: Float, a: Float) {
++        fill.color = withAlpha(0x4D000000, a)
++        canvas.drawCircle(x, y, r, fill)
++        stroke.color = withAlpha(0x26FFFFFF, a)
++        stroke.strokeWidth = dp(1f)
++        canvas.drawCircle(x, y, r, stroke)
++    }
++
+     private fun lookColors(pressed: Boolean, accent: Boolean): IntArray {
+         // fill, edge, ink
+         return when (config.look) {
+@@ -840,8 +876,8 @@ internal class TouchPadView(context: Context) : View(context) {
+                 0xE6FFFFFF.toInt(),
+                 0xF2FFFFFF.toInt())
+             else -> intArrayOf( // glass
+-                if (pressed) 0x73FFFFFF else if (accent) 0x33FFFFFF else 0x26FFFFFF,
+-                0x8CFFFFFF.toInt(),
++                if (pressed) 0xB37E6BC4.toInt() else 0x99000000.toInt(),
++                0x66FFFFFF,
+                 0xF2FFFFFF.toInt())
+         }
+     }
+@@ -1105,7 +1141,8 @@ internal class TouchPadView(context: Context) : View(context) {
+         text.textSize = dp(13f)
+         text.color = 0xCCFFFFFF.toInt()
+         val hint = when (selected) {
+-            null -> "Tap a button to move it"
++            null -> "Tap a button or the game screen to move it"
++            SCREEN -> "Drag to move the screen · drag the dot or pinch to resize"
+             FACE -> if (config.ds) "A, B, X and Y move together · drag the dot or pinch to resize"
+                     else "A and B move together · drag the dot or pinch to resize"
+             else -> "Drag to move · drag the dot or pinch to resize"
+@@ -1116,6 +1153,7 @@ internal class TouchPadView(context: Context) : View(context) {
+     companion object {
+         /** Editor and saved-layout key for the face-button group. */
+         const val FACE = "face"
++        const val SCREEN = "screen"
+         /** DS diamond: X/A/B/Y this far (dp) from the centre. */
+         const val DS_FACE_SPREAD = 50f
+         /** Game Boy A/B diagonal: half the distance between them (dp). */
