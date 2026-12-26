@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 022512b..c01f41b 100644
+index 022512b..63c43c5 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -25,7 +25,7 @@ android {
@@ -20,7 +20,7 @@ index 022512b..c01f41b 100644
 +        abi {
 +            isEnable = true
 +            reset()
-+            include("arm64-v8a")
++            include("armeabi-v7a")
 +            isUniversalApk = false
 +        }
 +    }
@@ -41,6 +41,66 @@ index d0f12c6..74e1e09 100644
              android:exported="true"
              android:grantUriPermissions="true"
              android:permission="android.permission.MANAGE_DOCUMENTS">
+diff --git a/app/src/main/java/com/retra/emulator/EmulationSessionManager.kt b/app/src/main/java/com/retra/emulator/EmulationSessionManager.kt
+index 4ffb8ee..f671b6c 100644
+--- a/app/src/main/java/com/retra/emulator/EmulationSessionManager.kt
++++ b/app/src/main/java/com/retra/emulator/EmulationSessionManager.kt
+@@ -296,6 +296,11 @@ internal fun MainActivity.startEmulation() {
+         var activeCoreFrameSkip = -1
+         var lastSpeed = -1.0
+ 
++        // GB/GBA fast forward: the speed the phone really reaches, for the audio.
++        var meterStartNs = 0L
++        var meterFrames = 0
++        var reachedTurbo: Double? = null
++
+         while (emulatorRunning) {
+             val speed = EmulationSpeedPolicy.sanitize(activeEmulationSpeed)
+             val turbo = speed > 1.0
+@@ -334,6 +339,8 @@ internal fun MainActivity.startEmulation() {
+                 turboGovernor.reset()
+                 turboSlicePlanner.reset(pacedSpeed, frameTimeNs, turboSliceHz(speed))
+                 audioController.onSpeedChanged(speed)
++                meterStartNs = 0L
++                reachedTurbo = null
+                 if (hasGameplayFramePresenter()) {
+                     // During Speed Mode, keep one Choreographer callback armed per
+                     // display VSync. The callback samples the mailbox generation and
+@@ -439,6 +446,25 @@ internal fun MainActivity.startEmulation() {
+                     }
+                 }
+ 
++                if (turbo && dsSpeed == null) {
++                    val now = System.nanoTime()
++                    // Start again after a pause (menu, app switch).
++                    if (meterStartNs == 0L || now - meterStartNs > 1_000_000_000L) {
++                        meterStartNs = now
++                        meterFrames = 0
++                    } else {
++                        meterFrames += framesThisSlice
++                        val elapsed = now - meterStartNs
++                        if (elapsed >= 200_000_000L) {
++                            // 3% under the measured speed leaves a small audio reserve.
++                            reachedTurbo = (meterFrames * frameTimeNs.toDouble() / elapsed * 0.97)
++                                .coerceIn(1.0, speed)
++                            meterStartNs = now
++                            meterFrames = 0
++                        }
++                    }
++                }
++
+                 // Audio is independent from presentation. Turbo time-compression is
+                 // performed natively so only playable wall-clock PCM crosses JNI;
+                 // AudioTrack writes remain isolated on the dedicated audio thread,
+@@ -447,7 +473,7 @@ internal fun MainActivity.startEmulation() {
+                 audioController.pump(
+                     speed = speed,
+                     flushOutput = true,
+-                    turboAudioSpeed = if (turbo) dsSpeed?.audioSpeed else null,
++                    turboAudioSpeed = if (turbo) dsSpeed?.audioSpeed ?: reachedTurbo else null,
+                     // Display-locked DS runs a little fast (0.29% at 60 Hz); read its audio as fast.
+                     clockRatio = if (vsyncLocked) vsyncPacer?.clockRatio ?: 1.0 else 1.0
+                 )
 diff --git a/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt b/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt
 index d46543f..c2d4f66 100644
 --- a/app/src/main/java/com/retra/emulator/GameplayLayoutController.kt
@@ -134,7 +194,7 @@ index 5eef839..065474d 100644
          const val ROOT_DOCUMENT_ID = "root"
          private const val PATH_PREFIX = "p:"
 diff --git a/app/src/main/java/com/retra/emulator/TouchPadView.kt b/app/src/main/java/com/retra/emulator/TouchPadView.kt
-index 2636fca..b68306d 100644
+index 2636fca..8555dd4 100644
 --- a/app/src/main/java/com/retra/emulator/TouchPadView.kt
 +++ b/app/src/main/java/com/retra/emulator/TouchPadView.kt
 @@ -45,6 +45,7 @@ internal class TouchPadView(context: Context) : View(context) {
@@ -180,7 +240,7 @@ index 2636fca..b68306d 100644
      }
  
      // ================================================================ layout
-@@ -272,6 +286,42 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -272,6 +286,43 @@ internal class TouchPadView(context: Context) : View(context) {
  
      private fun sizeScale() = when (config.size) { "small" -> 0.86f; "large" -> 1.14f; else -> 1f }
  
@@ -206,6 +266,7 @@ index 2636fca..b68306d 100644
 +        at(Control.DPAD, 176f, 256f, 292f * u / dp(150f) * s)
 +        faceCx = 543f * u; faceCy = base - 256f * u; faceHidden = false
 +        faceScale = 112f * u / dp(60f) * s
++        faceOffsets.clear() // drop X and Y left over from a DS game
 +        faceOffsets[Control.A] = floatArrayOf(60f * 60f / 112f, -34.5f * 60f / 112f)
 +        faceOffsets[Control.B] = floatArrayOf(-60f * 60f / 112f, 34.5f * 60f / 112f)
 +        if (config.shoulders) { at(Control.L, 123f, 452f); at(Control.R, 597f, 452f) }
@@ -223,7 +284,7 @@ index 2636fca..b68306d 100644
      private fun relayout() {
          val w = width.toFloat()
          val h = height.toFloat()
-@@ -284,6 +334,7 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -284,6 +335,7 @@ internal class TouchPadView(context: Context) : View(context) {
              slots.getValue(c).apply { cx = x; cy = y; this.scale = scale; visible = true }
          }
  
@@ -231,7 +292,7 @@ index 2636fca..b68306d 100644
          val preset = config.preset
          val m = dp(if (preset == "compact") 10f else 16f)
          val bottom = h - bottomInset - dp(if (preset == "compact") 8f else 14f)
-@@ -410,6 +461,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -410,6 +462,8 @@ internal class TouchPadView(context: Context) : View(context) {
              extras.forEachIndexed { i, c -> put(c, startX + i * gap, rowY, k) }
          }
  
@@ -240,7 +301,7 @@ index 2636fca..b68306d 100644
          // The player's own placements win, control by control (the face buttons as one).
          val custom = if (editing) null else (if (portrait) config.customPortrait else config.customLandscape)
          if (editing) {
-@@ -432,7 +485,7 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -432,7 +486,7 @@ internal class TouchPadView(context: Context) : View(context) {
          val place = fx in 0f..1f && fy in 0f..1f
          if (id == FACE) {
              if (place) { faceCx = fx * w; faceCy = fy * h }
@@ -249,7 +310,7 @@ index 2636fca..b68306d 100644
              faceHidden = hidden
              return
          }
-@@ -440,7 +493,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -440,7 +494,8 @@ internal class TouchPadView(context: Context) : View(context) {
          // Face buttons only move with their group (layouts saved before the group existed are ignored).
          if (!slot.visible || slot.control.face) return
          if (place) { slot.cx = fx * w; slot.cy = fy * h }
@@ -259,7 +320,7 @@ index 2636fca..b68306d 100644
          slot.hidden = hidden
      }
  
-@@ -478,21 +532,22 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -478,21 +533,22 @@ internal class TouchPadView(context: Context) : View(context) {
          val w = max(width, 1).toFloat()
          val h = max(height, 1).toFloat()
          slots.values.forEach { s ->
@@ -288,7 +349,7 @@ index 2636fca..b68306d 100644
          // Keep every control fully on screen.
          slot.cx = slot.cx.coerceIn(hw, max(hw, width - hw))
          slot.cy = slot.cy.coerceIn(hh, max(hh, height - hh))
-@@ -719,9 +774,9 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -719,9 +775,9 @@ internal class TouchPadView(context: Context) : View(context) {
                  val x = event.getX(i); val y = event.getY(i)
                  when {
                      toolDone.contains(x, y) -> { finishEditing(save = true); return true }
@@ -300,7 +361,7 @@ index 2636fca..b68306d 100644
                          relayout(); invalidate(); return true
                      }
                  }
-@@ -731,6 +786,9 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -731,6 +787,9 @@ internal class TouchPadView(context: Context) : View(context) {
                  } else {
                      val id = hitAny(x, y)
                      selected = id
@@ -310,7 +371,7 @@ index 2636fca..b68306d 100644
                      dragMode = if (id != null) 1 else 0
                      id?.let { editCentre(it) }?.let { (cx, cy) -> dragDx = cx - x; dragDy = cy - y }
                  }
-@@ -755,17 +813,23 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -755,17 +814,23 @@ internal class TouchPadView(context: Context) : View(context) {
                      }
                      2 -> {
                          val p = event.findPointerIndex(dragPointer).takeIf { it >= 0 } ?: return true
@@ -337,7 +398,7 @@ index 2636fca..b68306d 100644
                  // Write the clamped position back so the saved layout matches what is drawn.
                  editCentre(id)?.let { (cx, cy) -> v[0] = cx / width; v[1] = cy / height }
                  invalidate()
-@@ -787,6 +851,7 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -787,6 +852,7 @@ internal class TouchPadView(context: Context) : View(context) {
              val d = hypot(x - slot.cx, y - slot.cy)
              if (d < bestDist) { bestDist = d; best = if (slot.control.face) FACE else slot.control.id }
          }
@@ -345,7 +406,7 @@ index 2636fca..b68306d 100644
          return best
      }
  
-@@ -794,6 +859,7 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -794,6 +860,7 @@ internal class TouchPadView(context: Context) : View(context) {
      private fun unitHalfDiagonal(id: String): Float {
          if (id == FACE) return hypot(dp(faceHalfExtent(true)), dp(faceHalfExtent(false)))
          val c = Control.values().firstOrNull { it.id == id } ?: return dp(30f)
@@ -353,7 +414,7 @@ index 2636fca..b68306d 100644
          return hypot(dp(c.wDp) / 2f, dp(c.hDp) / 2f)
      }
  
-@@ -816,18 +882,133 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -816,18 +883,133 @@ internal class TouchPadView(context: Context) : View(context) {
      override fun onDraw(canvas: Canvas) {
          val alpha = if (editing) 1f else config.opacity.coerceIn(0.25f, 1f) * fade
          if (editing) drawEditorBackdrop(canvas)
@@ -488,7 +549,7 @@ index 2636fca..b68306d 100644
      private fun lookColors(pressed: Boolean, accent: Boolean): IntArray {
          // fill, edge, ink
          return when (config.look) {
-@@ -840,8 +1021,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -840,8 +1022,8 @@ internal class TouchPadView(context: Context) : View(context) {
                  0xE6FFFFFF.toInt(),
                  0xF2FFFFFF.toInt())
              else -> intArrayOf( // glass
@@ -499,7 +560,7 @@ index 2636fca..b68306d 100644
                  0xF2FFFFFF.toInt())
          }
      }
-@@ -1105,7 +1286,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -1105,7 +1287,8 @@ internal class TouchPadView(context: Context) : View(context) {
          text.textSize = dp(13f)
          text.color = 0xCCFFFFFF.toInt()
          val hint = when (selected) {
@@ -509,7 +570,7 @@ index 2636fca..b68306d 100644
              FACE -> if (config.ds) "A, B, X and Y move together · drag the dot or pinch to resize"
                      else "A and B move together · drag the dot or pinch to resize"
              else -> "Drag to move · drag the dot or pinch to resize"
-@@ -1116,6 +1298,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -1116,6 +1299,8 @@ internal class TouchPadView(context: Context) : View(context) {
      companion object {
          /** Editor and saved-layout key for the face-button group. */
          const val FACE = "face"
