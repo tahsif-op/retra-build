@@ -1,0 +1,57 @@
+name: Build Retra APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Get your patch
+        uses: actions/checkout@v5
+        with:
+          path: mine
+
+      - name: Get Retra 1.5.2
+        uses: actions/checkout@v5
+        with:
+          repository: Layfate/Retra
+          ref: v1.5.2
+          path: retra
+
+      - name: Apply the screen layout patch
+        working-directory: retra
+        run: git apply ../mine/retra-screen-layout.patch
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Install Android tools
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install "platforms;android-37.0" "ndk;28.0.13004108" "cmake;3.22.1"
+
+      - name: Fetch emulator cores
+        working-directory: retra
+        run: |
+          for core in mgba melonds dsperate shader_tools; do
+            python3 tools/prepare_$core.py
+          done
+
+      - name: Build APK
+        working-directory: retra
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :app:assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retra-apk
+          path: retra/app/build/outputs/apk/debug/*.apk
