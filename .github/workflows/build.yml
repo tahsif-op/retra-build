@@ -45,13 +45,24 @@ jobs:
             python3 tools/prepare_$core.py
           done
 
+      - name: Set up your signing key
+        working-directory: retra
+        env:
+          KEY_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEY_B64" && test -n "$KEY_PASS" || { echo "Add both secrets first"; exit 1; }
+          echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/my.p12"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=mine\nkeyPassword=%s\n' "$RUNNER_TEMP/my.p12" "$KEY_PASS" "$KEY_PASS" > "$RUNNER_TEMP/signing.properties"
+          echo "retra.signing=$RUNNER_TEMP/signing.properties" >> local.properties
+
       - name: Build APK
         working-directory: retra
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --console=plain :app:assembleDebug
+          ./gradlew --no-daemon --console=plain :app:assembleRelease
 
       - uses: actions/upload-artifact@v4
         with:
           name: retra-apk
-          path: retra/app/build/outputs/apk/debug/*.apk
+          path: retra/app/build/outputs/apk/release/*.apk
