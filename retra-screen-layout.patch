@@ -75,7 +75,7 @@ index 84c71b9..0e592a0 100644
              val key = PadPrefs.layoutKey(isDsSession(), portrait)
              prefs.edit().apply { if (json.isBlank()) remove(key) else putString(key, json) }.apply()
 diff --git a/app/src/main/java/com/retra/emulator/TouchPadView.kt b/app/src/main/java/com/retra/emulator/TouchPadView.kt
-index 2636fca..b34995c 100644
+index 2636fca..f68b85c 100644
 --- a/app/src/main/java/com/retra/emulator/TouchPadView.kt
 +++ b/app/src/main/java/com/retra/emulator/TouchPadView.kt
 @@ -45,6 +45,7 @@ internal class TouchPadView(context: Context) : View(context) {
@@ -134,15 +134,7 @@ index 2636fca..b34995c 100644
  
      private fun updateRect(slot: Slot) {
          val hw = dp(slot.control.wDp) * slot.scale / 2f
-@@ -516,6 +530,7 @@ internal class TouchPadView(context: Context) : View(context) {
-             val d = hypot(x - slot.cx, y - slot.cy) / max(r.width(), 1f)
-             if (d < bestDist) { bestDist = d; best = slot.control }
-         }
-+        if (best == null && screen.contains(x, y)) best = SCREEN
-         return best
-     }
- 
-@@ -719,9 +734,9 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -719,9 +733,9 @@ internal class TouchPadView(context: Context) : View(context) {
                  val x = event.getX(i); val y = event.getY(i)
                  when {
                      toolDone.contains(x, y) -> { finishEditing(save = true); return true }
@@ -154,7 +146,7 @@ index 2636fca..b34995c 100644
                          relayout(); invalidate(); return true
                      }
                  }
-@@ -731,6 +746,9 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -731,6 +745,9 @@ internal class TouchPadView(context: Context) : View(context) {
                  } else {
                      val id = hitAny(x, y)
                      selected = id
@@ -164,7 +156,7 @@ index 2636fca..b34995c 100644
                      dragMode = if (id != null) 1 else 0
                      id?.let { editCentre(it) }?.let { (cx, cy) -> dragDx = cx - x; dragDy = cy - y }
                  }
-@@ -755,17 +773,21 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -755,17 +772,21 @@ internal class TouchPadView(context: Context) : View(context) {
                      }
                      2 -> {
                          val p = event.findPointerIndex(dragPointer).takeIf { it >= 0 } ?: return true
@@ -189,6 +181,14 @@ index 2636fca..b34995c 100644
                  // Write the clamped position back so the saved layout matches what is drawn.
                  editCentre(id)?.let { (cx, cy) -> v[0] = cx / width; v[1] = cy / height }
                  invalidate()
+@@ -787,6 +808,7 @@ internal class TouchPadView(context: Context) : View(context) {
+             val d = hypot(x - slot.cx, y - slot.cy)
+             if (d < bestDist) { bestDist = d; best = if (slot.control.face) FACE else slot.control.id }
+         }
++        if (best == null && screen.contains(x, y)) best = SCREEN
+         return best
+     }
+ 
 @@ -816,6 +838,11 @@ internal class TouchPadView(context: Context) : View(context) {
      override fun onDraw(canvas: Canvas) {
          val alpha = if (editing) 1f else config.opacity.coerceIn(0.25f, 1f) * fade
