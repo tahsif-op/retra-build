@@ -209,7 +209,7 @@ index 5eef839..065474d 100644
          const val ROOT_DOCUMENT_ID = "root"
          private const val PATH_PREFIX = "p:"
 diff --git a/app/src/main/java/com/retra/emulator/TouchPadView.kt b/app/src/main/java/com/retra/emulator/TouchPadView.kt
-index 2636fca..dc7a5af 100644
+index 2636fca..cf57ff1 100644
 --- a/app/src/main/java/com/retra/emulator/TouchPadView.kt
 +++ b/app/src/main/java/com/retra/emulator/TouchPadView.kt
 @@ -45,6 +45,7 @@ internal class TouchPadView(context: Context) : View(context) {
@@ -486,7 +486,7 @@ index 2636fca..dc7a5af 100644
          return hypot(dp(c.wDp) / 2f, dp(c.hDp) / 2f)
      }
  
-@@ -816,18 +924,133 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -816,18 +924,134 @@ internal class TouchPadView(context: Context) : View(context) {
      override fun onDraw(canvas: Canvas) {
          val alpha = if (editing) 1f else config.opacity.coerceIn(0.25f, 1f) * fade
          if (editing) drawEditorBackdrop(canvas)
@@ -569,9 +569,10 @@ index 2636fca..dc7a5af 100644
 +                // Faint outer outline: a wide dark stroke, with its inner half painted over.
 +                stroke.color = withAlpha(0xFF262626.toInt(), a)
 +                stroke.strokeWidth = 18f
++                canvas.save()
++                canvas.clipOutPath(p) // only the outer half; the inside stays see-through
 +                canvas.drawPath(p, stroke)
-+                fill.color = 0xFF000000.toInt()
-+                canvas.drawPath(p, fill)
++                canvas.restore()
 +                if (pressed) { fill.color = withAlpha(0xCC7E6BC4.toInt(), a); canvas.drawPath(p, fill) }
 +                stroke.color = withAlpha(line, a)
 +                stroke.strokeWidth = 3.5f
@@ -621,7 +622,7 @@ index 2636fca..dc7a5af 100644
      private fun lookColors(pressed: Boolean, accent: Boolean): IntArray {
          // fill, edge, ink
          return when (config.look) {
-@@ -840,8 +1063,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -840,8 +1064,8 @@ internal class TouchPadView(context: Context) : View(context) {
                  0xE6FFFFFF.toInt(),
                  0xF2FFFFFF.toInt())
              else -> intArrayOf( // glass
@@ -632,7 +633,7 @@ index 2636fca..dc7a5af 100644
                  0xF2FFFFFF.toInt())
          }
      }
-@@ -1105,7 +1328,8 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -1105,7 +1329,8 @@ internal class TouchPadView(context: Context) : View(context) {
          text.textSize = dp(13f)
          text.color = 0xCCFFFFFF.toInt()
          val hint = when (selected) {
@@ -642,7 +643,7 @@ index 2636fca..dc7a5af 100644
              FACE -> if (config.ds) "A, B, X and Y move together · drag the dot or pinch to resize"
                      else "A and B move together · drag the dot or pinch to resize"
              else -> "Drag to move · drag the dot or pinch to resize"
-@@ -1116,6 +1340,17 @@ internal class TouchPadView(context: Context) : View(context) {
+@@ -1116,6 +1341,17 @@ internal class TouchPadView(context: Context) : View(context) {
      companion object {
          /** Editor and saved-layout key for the face-button group. */
          const val FACE = "face"
