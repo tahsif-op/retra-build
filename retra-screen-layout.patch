@@ -619,7 +619,7 @@ index 2636fca..6b0da94 100644
          const val DS_FACE_SPREAD = 50f
          /** Game Boy A/B diagonal: half the distance between them (dp). */
 diff --git a/app/src/main/res/drawable/ic_launcher_foreground.xml b/app/src/main/res/drawable/ic_launcher_foreground.xml
-index 2d6c1df..76ca57a 100644
+index 2d6c1df..f4f2277 100644
 --- a/app/src/main/res/drawable/ic_launcher_foreground.xml
 +++ b/app/src/main/res/drawable/ic_launcher_foreground.xml
 @@ -1,4 +1,8 @@
@@ -629,7 +629,7 @@ index 2d6c1df..76ca57a 100644
 -    android:src="@drawable/ic_launcher_foreground_art" />
 +<!-- The launcher shows only the middle two thirds, so inset the art to show all of it. -->
 +<inset xmlns:android="http://schemas.android.com/apk/res/android"
-+    android:inset="18dp">
++    android:inset="10dp">
 +    <bitmap
 +        android:gravity="fill"
 +        android:src="@drawable/ic_launcher_foreground_art" />
