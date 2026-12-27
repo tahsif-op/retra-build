@@ -205,7 +205,7 @@ index 5eef839..065474d 100644
          const val ROOT_DOCUMENT_ID = "root"
          private const val PATH_PREFIX = "p:"
 diff --git a/app/src/main/java/com/retra/emulator/TouchPadView.kt b/app/src/main/java/com/retra/emulator/TouchPadView.kt
-index 2636fca..69e72ba 100644
+index 2636fca..6b0da94 100644
 --- a/app/src/main/java/com/retra/emulator/TouchPadView.kt
 +++ b/app/src/main/java/com/retra/emulator/TouchPadView.kt
 @@ -45,6 +45,7 @@ internal class TouchPadView(context: Context) : View(context) {
@@ -216,6 +216,15 @@ index 2636fca..69e72ba 100644
          fun padLayoutEdited(portrait: Boolean, json: String)
      }
  
+@@ -196,7 +197,7 @@ internal class TouchPadView(context: Context) : View(context) {
+ 
+     fun setConfig(next: Config) {
+         if (next == config) return
+-        val layoutChanged = next.copy(look = config.look, opacity = config.opacity, fadeIdle = config.fadeIdle,
++        val layoutChanged = next.copy(opacity = config.opacity, fadeIdle = config.fadeIdle,
+             eightWay = config.eightWay, speedActive = config.speedActive) != config
+         config = next
+         if (!next.fadeIdle) { removeCallbacks(fadeRunnable); fadeAnimator?.cancel(); fade = 1f } else scheduleFade()
 @@ -231,13 +232,25 @@ internal class TouchPadView(context: Context) : View(context) {
          invalidate()
      }
