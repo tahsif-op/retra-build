@@ -61,11 +61,33 @@ index 982422a..238703b 100644
    } else showToast('Could not delete game data');
  }
  
+diff --git a/app/src/main/assets/retra/browse-ui.js b/app/src/main/assets/retra/browse-ui.js
+index 885872b..77cbef2 100644
+--- a/app/src/main/assets/retra/browse-ui.js
++++ b/app/src/main/assets/retra/browse-ui.js
+@@ -749,7 +749,7 @@
+     const actions = element('div', 'rom-actions browse-actions browse-detail-actions');
+     actions.append(tile(library?.inLibrary ? 'In library' : 'Add to library', strokeIcons.heart, async () => {
+       if (library?.inLibrary) {
+-        openConfirmModal('Remove from Library?', 'The ROM file, saves and game data are kept.', () => run(async () => {
++        openConfirmModal('Remove from Library?', 'The ROM copy inside the app is deleted. Saves and game data are kept.', () => run(async () => {
+           await removeRomFromLibrary(library.romId); await updateDetail();
+         }));
+       } else { await request('addLibrary', detailArgs()); await updateDetail(); showToast('Added to Library'); }
 diff --git a/app/src/main/assets/retra/categories-ui.js b/app/src/main/assets/retra/categories-ui.js
-index 94d4f72..121be72 100644
+index 94d4f72..00655ee 100644
 --- a/app/src/main/assets/retra/categories-ui.js
 +++ b/app/src/main/assets/retra/categories-ui.js
-@@ -776,6 +776,20 @@ librarySelectionMore?.addEventListener('click', event => {
+@@ -293,7 +293,7 @@ document.getElementById('romLibraryAction')?.addEventListener('click', () => {
+   const title = rom.title || 'this ROM';
+   openConfirmModal(
+     'Remove from Library?',
+-    `Remove “${title}” from the Library? Saves, save states, cheats, favourites, categories and other game data will be kept and restored if you add the same ROM again.`,
++    `Remove “${title}” from the Library? Saves, save states, cheats, favourites, categories and other game data will be kept (the ROM copy inside the app is deleted) and restored if you add the same ROM again.`,
+     async () => {
+       await removeRomFromLibrary(id);
+       document.querySelector('#romDetailPage [data-back-to]')?.click();
+@@ -776,13 +776,27 @@ librarySelectionMore?.addEventListener('click', event => {
    setLibrarySelectionMoreOpen(!librarySelectionMoreMenu?.classList.contains('open'));
  });
  librarySelectionMoreMenu?.addEventListener('click', event => event.stopPropagation());
@@ -86,6 +108,23 @@ index 94d4f72..121be72 100644
  librarySelectionRemove?.addEventListener('click', () => {
    const selected = getSelectedLibraryRoms();
    if (!selected.length) return;
+   setLibrarySelectionMoreOpen(false);
+   openConfirmModal(
+     'Remove from Library?',
+-    `Remove ${selected.length} selected ROM${selected.length === 1 ? '' : 's'} from the Library? Saves, states, cheats, favourites, categories and other game data will be kept and restored when the same ROM is added again.`,
++    `Remove ${selected.length} selected ROM${selected.length === 1 ? '' : 's'} from the Library? Saves, states, cheats, favourites, categories and other game data will be kept (the ROM copy inside the app is deleted) and restored when the same ROM is added again.`,
+     removeSelectedRomsFromLibrary
+   );
+ });
+@@ -819,7 +833,7 @@ romRemoveAction?.addEventListener('click', () => {
+   closeLibraryRomActions();
+   openConfirmModal(
+     'Remove from Library?',
+-    `Remove “${title}” from the Library? Saves, save states, cheats, favourites, categories and other game data will be kept and restored if you add the same ROM again.`,
++    `Remove “${title}” from the Library? Saves, save states, cheats, favourites, categories and other game data will be kept (the ROM copy inside the app is deleted) and restored if you add the same ROM again.`,
+     () => removeRomFromLibrary(id)
+   );
+ });
 @@ -831,8 +845,8 @@ romDeleteDataAction?.addEventListener('click', () => {
    const title = rom.title || 'this ROM';
    closeLibraryRomActions();
@@ -98,10 +137,17 @@ index 94d4f72..121be72 100644
    );
  });
 diff --git a/app/src/main/assets/retra/index.html b/app/src/main/assets/retra/index.html
-index cc63ce7..09a7c51 100644
+index cc63ce7..1a10c0d 100644
 --- a/app/src/main/assets/retra/index.html
 +++ b/app/src/main/assets/retra/index.html
-@@ -522,7 +522,7 @@
+@@ -516,13 +516,13 @@
+ <span aria-hidden="true" class="rom-card-action-icon">
+ <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect height="5" rx="1" width="20" x="2" y="3"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8m-10 4h4"></path></g></svg>
+ </span>
+-<span class="rom-card-action-copy"><strong>Remove from Library</strong><small>Hide this ROM • saves and game data are kept</small></span>
++<span class="rom-card-action-copy"><strong>Remove from Library</strong><small>Deletes the ROM copy • saves are kept</small></span>
+ </button>
+ <button class="rom-card-action-row danger" id="romDeleteDataAction" type="button">
  <span aria-hidden="true" class="rom-card-action-icon">
  <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><path d="M10 11v6m4-6v6m5-11v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg>
  </span>
@@ -110,17 +156,19 @@ index cc63ce7..09a7c51 100644
  </button>
  </div>
  <button class="rom-card-actions-cancel" id="closeRomCardActions" type="button">Cancel</button>
-@@ -627,6 +627,10 @@
+@@ -625,7 +625,11 @@
+ <div aria-hidden="true" class="library-selection-more-menu" id="librarySelectionMoreMenu">
+ <button id="librarySelectionRemove" type="button">
  <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect height="5" rx="1" width="20" x="2" y="3"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8m-10 4h4"></path></g></svg>
- <span><strong>Remove from Library</strong><small>Keep saves and game data</small></span>
- </button>
+-<span><strong>Remove from Library</strong><small>Keep saves and game data</small></span>
++<span><strong>Remove from Library</strong><small>Deletes ROM copy, keeps saves</small></span>
++</button>
 +<button id="librarySelectionDelete" type="button">
 +<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"></path></svg>
 +<span><strong>Delete completely</strong><small>ROM copy, saves and states</small></span>
-+</button>
+ </button>
  </div>
  </div>
- <div aria-hidden="true" class="modal-backdrop selection-modal" id="multiCategoryModal">
 diff --git a/app/src/main/assets/retra/library-ui.js b/app/src/main/assets/retra/library-ui.js
 index 41615a8..19b360f 100644
 --- a/app/src/main/assets/retra/library-ui.js
@@ -319,13 +367,15 @@ index 5eef839..065474d 100644
          const val ROOT_DOCUMENT_ID = "root"
          private const val PATH_PREFIX = "p:"
 diff --git a/app/src/main/java/com/retra/emulator/RomPersistenceController.kt b/app/src/main/java/com/retra/emulator/RomPersistenceController.kt
-index ba33566..46eacba 100644
+index ba33566..5c5529d 100644
 --- a/app/src/main/java/com/retra/emulator/RomPersistenceController.kt
 +++ b/app/src/main/java/com/retra/emulator/RomPersistenceController.kt
-@@ -105,6 +105,16 @@ internal fun MainActivity.deleteGameDataInternal(romId: String): Boolean {
-         File(filesDir, "save_work/$safeId")
-     )
-     targets.forEach { it.deleteRecursively() }
+@@ -83,6 +83,17 @@ internal fun MainActivity.romIdForLaunchPath(path: String?): String? {
+ 
+ internal fun MainActivity.archiveRomRecord(romId: String): Boolean {
+     if (romId.isBlank()) return false
++    if (romLoaded && currentRomId == romId) return false
++    // Free the app's own ROM and patch copies. Saves stay; importing again restores the game.
 +    val contentRoot = File(filesDir, "library_content").canonicalFile
 +    val ownKeys = setOf(contentPathKey(romId), patchPathKey(romId))
 +    val usedElsewhere = prefs.all.filterKeys { it !in ownKeys }.values.filterIsInstance<String>().toSet()
@@ -335,6 +385,13 @@ index ba33566..46eacba 100644
 +            if (file.canonicalFile.parentFile == contentRoot) file.delete()
 +        }
 +    }
+     prefs.edit().putBoolean(archivedKey(romId), true).apply()
+     romIdentityStore.setArchived(romId, true)
+     return true
+@@ -105,6 +116,7 @@ internal fun MainActivity.deleteGameDataInternal(romId: String): Boolean {
+         File(filesDir, "save_work/$safeId")
+     )
+     targets.forEach { it.deleteRecursively() }
 +    archiveRomRecord(romId)
      artworkRepository.clearMetadata(romId)
      prefs.getString(contentPathKey(romId), null)?.let(::File)?.let { legacyLaunch ->
