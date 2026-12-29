@@ -378,8 +378,41 @@ index 5eef839..065474d 100644
          const val ROOT_ID = "retra"
          const val ROOT_DOCUMENT_ID = "root"
          private const val PATH_PREFIX = "p:"
+diff --git a/app/src/main/java/com/retra/emulator/RomIdentityStore.kt b/app/src/main/java/com/retra/emulator/RomIdentityStore.kt
+index 7fd2d15..bdeb2fe 100644
+--- a/app/src/main/java/com/retra/emulator/RomIdentityStore.kt
++++ b/app/src/main/java/com/retra/emulator/RomIdentityStore.kt
+@@ -91,6 +91,15 @@ class RomIdentityStore(context: Context) {
+         }
+     }
+ 
++    /** Removes every trace of a game, so its file imports as a new one. */
++    fun forget(romId: String) {
++        if (romId.isBlank()) return
++        io {
++            dao.deleteAliases(romId)
++            dao.deleteRecord(romId)
++        }
++    }
++
+     fun setArchived(romId: String, archived: Boolean) {
+         if (romId.isBlank()) return
+         io { dao.setArchived(romId, archived, System.currentTimeMillis()) }
+@@ -309,6 +318,12 @@ interface RomDao {
+         updatedAt: Long
+     )
+ 
++    @Query("DELETE FROM rom_records WHERE rom_id = :romId")
++    fun deleteRecord(romId: String)
++
++    @Query("DELETE FROM rom_identity_aliases WHERE rom_id = :romId")
++    fun deleteAliases(romId: String)
++
+     @Query("SELECT * FROM rom_identity_aliases WHERE alias_hash = :hash LIMIT 1")
+     fun findAlias(hash: String): RomIdentityAliasEntity?
+ 
 diff --git a/app/src/main/java/com/retra/emulator/RomPersistenceController.kt b/app/src/main/java/com/retra/emulator/RomPersistenceController.kt
-index ba33566..5c5529d 100644
+index ba33566..0b38238 100644
 --- a/app/src/main/java/com/retra/emulator/RomPersistenceController.kt
 +++ b/app/src/main/java/com/retra/emulator/RomPersistenceController.kt
 @@ -83,6 +83,17 @@ internal fun MainActivity.romIdForLaunchPath(path: String?): String? {
@@ -408,6 +441,35 @@ index ba33566..5c5529d 100644
      artworkRepository.clearMetadata(romId)
      prefs.getString(contentPathKey(romId), null)?.let(::File)?.let { legacyLaunch ->
          runCatching { saveData.legacyBatterySaveForLaunch(legacyLaunch).delete() }
+@@ -117,6 +129,15 @@ internal fun MainActivity.deleteGameDataInternal(romId: String): Boolean {
+         .putBoolean(dataDeletedKey(romId), true)
+         .apply()
+     notifySaveStatesChanged(romId)
++    // Forget the name, hashes and paths too.
++    romIdentityStore.forget(romId)
++    val edit = prefs.edit()
++    listOf(
++        titleKey(romId), fileNameKey(romId), systemKey(romId), sourceExtensionKey(romId),
++        contentHashKey(romId), sourceUriKey(romId), contentPathKey(romId), patchPathKey(romId),
++        basePathKey(romId), archivedKey(romId), fileAvailableKey(romId)
++    ).forEach { edit.remove(it) }
++    edit.apply()
+     return true
+ }
+ 
+diff --git a/app/src/main/java/com/retra/emulator/RomUiController.kt b/app/src/main/java/com/retra/emulator/RomUiController.kt
+index 1f8af2d..a521381 100644
+--- a/app/src/main/java/com/retra/emulator/RomUiController.kt
++++ b/app/src/main/java/com/retra/emulator/RomUiController.kt
+@@ -299,7 +299,7 @@ internal fun MainActivity.importUri(
+ 
+         val automaticTitle = gameFileName.substringBeforeLast('.').ifBlank { "ROM" }
+         val title = forcedTitle
+-            ?: olderVersion?.takeIf {
++            ?: (olderVersion ?: resolvedRecord?.takeIf { it.archived })?.takeIf {
+                 RomVersionMatcher.isAutomaticTitle(it.displayName, listOf(it.fileName, gameFileName, displayName))
+             }?.let { automaticTitle }
+             ?: resolvedRecord?.displayName?.takeIf { it.isNotBlank() }
 diff --git a/app/src/main/java/com/retra/emulator/TouchPadView.kt b/app/src/main/java/com/retra/emulator/TouchPadView.kt
 index 2636fca..cf57ff1 100644
 --- a/app/src/main/java/com/retra/emulator/TouchPadView.kt
