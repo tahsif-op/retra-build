@@ -42,10 +42,22 @@ index d0f12c6..74e1e09 100644
              android:grantUriPermissions="true"
              android:permission="android.permission.MANAGE_DOCUMENTS">
 diff --git a/app/src/main/assets/retra/app-shell.js b/app/src/main/assets/retra/app-shell.js
-index 982422a..238703b 100644
+index 982422a..e0d69f3 100644
 --- a/app/src/main/assets/retra/app-shell.js
 +++ b/app/src/main/assets/retra/app-shell.js
-@@ -1301,10 +1301,14 @@ async function deleteRomGameData(id){
+@@ -237,6 +237,11 @@ function openConfirmModal(title, message, onConfirm){
+   confirmTitle.textContent = title;
+   confirmMessage.textContent = message;
+   confirmAction = typeof onConfirm === 'function' ? onConfirm : null;
++  // The dialog is shared, so never keep the last caller's button label.
++  if (confirmOkBtn) {
++    const verb = /^(Delete|Remove|Clear|Uninstall)/.exec(String(title));
++    confirmOkBtn.textContent = verb ? verb[1] : 'OK';
++  }
+   confirmModal.classList.add('open');
+ }
+ 
+@@ -1301,10 +1306,14 @@ async function deleteRomGameData(id){
        rom.lastPlayed = null;
        rom.lastPlayedAt = null;
      }
