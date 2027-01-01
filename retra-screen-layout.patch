@@ -378,6 +378,18 @@ index 5eef839..065474d 100644
          const val ROOT_ID = "retra"
          const val ROOT_DOCUMENT_ID = "root"
          private const val PATH_PREFIX = "p:"
+diff --git a/app/src/main/java/com/retra/emulator/RetraPreferences.kt b/app/src/main/java/com/retra/emulator/RetraPreferences.kt
+index 789504d..f0ae015 100644
+--- a/app/src/main/java/com/retra/emulator/RetraPreferences.kt
++++ b/app/src/main/java/com/retra/emulator/RetraPreferences.kt
+@@ -330,6 +330,6 @@ class RetraPreferences(context: Context) {
+             key in GLOBAL_KEYS || key.startsWith("ui_")
+ 
+         private fun isPortableSettingKey(key: String): Boolean =
+-            isGlobalKey(key) && key !in PORTABLE_EXCLUDED_KEYS
++            (isGlobalKey(key) || key.startsWith("pad_")) && key !in PORTABLE_EXCLUDED_KEYS
+     }
+ }
 diff --git a/app/src/main/java/com/retra/emulator/RomIdentityStore.kt b/app/src/main/java/com/retra/emulator/RomIdentityStore.kt
 index 7fd2d15..bdeb2fe 100644
 --- a/app/src/main/java/com/retra/emulator/RomIdentityStore.kt
@@ -470,6 +482,51 @@ index 1f8af2d..a521381 100644
                  RomVersionMatcher.isAutomaticTitle(it.displayName, listOf(it.fileName, gameFileName, displayName))
              }?.let { automaticTitle }
              ?: resolvedRecord?.displayName?.takeIf { it.isNotBlank() }
+diff --git a/app/src/main/java/com/retra/emulator/SaveTransferRepository.kt b/app/src/main/java/com/retra/emulator/SaveTransferRepository.kt
+index a6e64f2..d379f6d 100644
+--- a/app/src/main/java/com/retra/emulator/SaveTransferRepository.kt
++++ b/app/src/main/java/com/retra/emulator/SaveTransferRepository.kt
+@@ -244,7 +244,9 @@ class SaveTransferRepository(
+         )
+ 
+         val targetAliases = setOf(normalizedSaveBase(target.fileName), normalizedSaveBase(target.title))
+-        if (selectedBase !in targetAliases) {
++        val ownFile = !targetRomId.isNullOrBlank() &&
++            Regex("""game( ?\(\d+\))?\.(sav|srm)""", RegexOption.IGNORE_CASE).matches(displayName)
++        if (!ownFile && selectedBase !in targetAliases) {
+             return ImportSaveResult(false, target.id, target.title, "This .$importExt does not match ${target.title}")
+         }
+ 
+@@ -266,7 +268,7 @@ class SaveTransferRepository(
+                 return ImportSaveResult(false, target.id, target.title, "The selected .$importExt has an unsupported save size")
+             }
+             val existing = saveData.batterySaveFile(target.id)
+-            if (existing.exists() && existing.length() > 0L && existing.length() != importedSize) {
++            if (existing.exists() && existing.length() > 0L && batterySize(existing.length()) != batterySize(importedSize)) {
+                 return ImportSaveResult(false, target.id, target.title, "This .$importExt size does not match ${target.title}")
+             }
+ 
+@@ -283,8 +285,18 @@ class SaveTransferRepository(
+     }
+ 
+     private fun isPlausibleBatterySaveSize(size: Long): Boolean {
+-        if (size < 512L || size > 512L * 1024L) return false
+-        return size and (size - 1L) == 0L
++        val base = batterySize(size)
++        if (base < 512L || base > 512L * 1024L) return false
++        return base and (base - 1L) == 0L
++    }
++
++    /** Save size without the clock bytes that games with a clock add at the end. */
++    private fun batterySize(size: Long): Long {
++        val footer = longArrayOf(16L, 44L, 48L).firstOrNull { extra ->
++            val base = size - extra
++            base >= 512L && base and (base - 1L) == 0L
++        } ?: 0L
++        return size - footer
+     }
+ 
+     fun importSaves(rootUri: Uri): Int {
 diff --git a/app/src/main/java/com/retra/emulator/TouchPadView.kt b/app/src/main/java/com/retra/emulator/TouchPadView.kt
 index 2636fca..cf57ff1 100644
 --- a/app/src/main/java/com/retra/emulator/TouchPadView.kt
